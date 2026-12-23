@@ -3685,7 +3685,7 @@ public:
               enum init init = init::greville,
               Options<typename Spline::value_type> options =
                   iganet::Options<typename Spline::value_type>{})
-      : Base({{kv[0].front + kv[0] + kv[0].back(), kv[1]}}, kv, init, options) {
+      : Base({{kv[0].front() + kv[0] + kv[0].back()}}, kv, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "TH function space requires non-uniform splines");
     Base::template space<0>().reduce_continuity();
@@ -4031,7 +4031,7 @@ public:
               enum init init = init::greville,
               Options<typename Spline::value_type> options =
                   iganet::Options<typename Spline::value_type>{})
-      : Base(kv, kv, init, options) {
+      : Base({{kv[0].front() + kv[0] + kv[0].back()}}, kv, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "Constructor only available for non-uniform splines");
   }
@@ -4101,7 +4101,11 @@ public:
               enum init init = init::greville,
               Options<typename Spline::value_type> options =
                   iganet::Options<typename Spline::value_type>{})
-      : Base(kv, kv, kv, init, options) {
+      : Base({{kv[0].front() + kv[0] + kv[0].back(),
+               kv[1].front() + kv[1] + kv[1].back()}},
+             {{kv[0].front() + kv[0] + kv[0].back(),
+               kv[1].front() + kv[1] + kv[1].back()}},
+             kv, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "NE function space requires non-uniform splines");
     Base::template space<0>().reduce_continuity(1, 1);
@@ -4187,7 +4191,16 @@ public:
               enum init init = init::greville,
               Options<typename Spline::value_type> options =
                   iganet::Options<typename Spline::value_type>{})
-      : Base(kv, kv, kv, kv, init, options) {
+      : Base({{kv[0].front() + kv[0] + kv[0].back(),
+               kv[1].front() + kv[1] + kv[1].back(),
+               kv[2].front() + kv[2] + kv[2].back()}},
+             {{kv[0].front() + kv[0] + kv[0].back(),
+               kv[1].front() + kv[1] + kv[1].back(),
+               kv[2].front() + kv[2] + kv[2].back()}},
+             {{kv[0].front() + kv[0] + kv[0].back(),
+               kv[1].front() + kv[1] + kv[1].back(),
+               kv[2].front() + kv[2] + kv[2].back()}},
+             kv, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "NE function space requires non-uniform splines");
     Base::template space<0>().reduce_continuity(1, 1).reduce_continuity(1, 2);
@@ -4297,7 +4310,23 @@ public:
               enum init init = init::greville,
               Options<typename Spline::value_type> options =
                   iganet::Options<typename Spline::value_type>{})
-      : Base(kv, kv, kv, kv, kv, init, options) {
+      : Base({{kv[0].front() + kv[0] + kv[0].back(),
+               kv[1].front() + kv[1] + kv[1].back(),
+               kv[2].front() + kv[2] + kv[2].back(),
+               kv[3].front() + kv[3] + kv[3].back()}},
+             {{kv[0].front() + kv[0] + kv[0].back(),
+               kv[1].front() + kv[1] + kv[1].back(),
+               kv[2].front() + kv[2] + kv[2].back(),
+               kv[3].front() + kv[3] + kv[3].back()}},
+             {{kv[0].front() + kv[0] + kv[0].back(),
+               kv[1].front() + kv[1] + kv[1].back(),
+               kv[2].front() + kv[2] + kv[2].back(),
+               kv[3].front() + kv[3] + kv[3].back()}},
+             {{kv[0].front() + kv[0] + kv[0].back(),
+               kv[1].front() + kv[1] + kv[1].back(),
+               kv[2].front() + kv[2] + kv[2].back(),
+               kv[3].front() + kv[3] + kv[3].back()}},
+             kv, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "NE function space requires non-uniform splines");
     Base::template space<0>()
@@ -4371,7 +4400,7 @@ public:
               enum init init = init::greville,
               Options<typename Spline::value_type> options =
                   iganet::Options<typename Spline::value_type>{})
-      : Base({{kv[0].front() + kv[0] + kv[0].back(), kv[1]}}, kv, init,
+      : Base({{kv[0].front() + kv[0] + kv[0].back()}}, kv, init,
              options) {
     static_assert(Spline::is_nonuniform(),
                   "Constructor only available for non-uniform splines");
@@ -4664,9 +4693,9 @@ public:
                  enum init init = init::greville,
                  Options<typename Spline::value_type> options =
                      iganet::Options<typename Spline::value_type>{})
-      : Base(ncoeffs + utils::to_array(1_i64, 0_i64, 0_i64),
-             ncoeffs + utils::to_array(0_i64, 1_i64, 0_i64),
-             ncoeffs + utils::to_array(0_i64, 0_i64, 1_i64), init, options) {}
+      : Base(ncoeffs + utils::to_array(0_i64, 1_i64, 1_i64),
+             ncoeffs + utils::to_array(1_i64, 0_i64, 1_i64),
+             ncoeffs + utils::to_array(1_i64, 1_i64, 0_i64), init, options) {}
 
   /// @brief Provides the `Hcurl` operation.
   /// @param kv Value of `kv`.
@@ -4677,9 +4706,15 @@ public:
       enum init init = init::greville,
       Options<typename Spline::value_type> options =
           iganet::Options<typename Spline::value_type>{})
-      : Base({{kv[0].front() + kv[0] + kv[0].back(), kv[1], kv[2]}},
-             {{kv[0], kv[1].front() + kv[1] + kv[1].back(), kv[2]}},
-             {{kv[0], kv[1], kv[2].front() + kv[2] + kv[2].back()}}, init,
+      : Base({{kv[0],
+               kv[1].front() + kv[1] + kv[1].back(),
+               kv[2].front() + kv[2] + kv[2].back()}},
+             {{kv[0].front() + kv[0] + kv[0].back(),
+               kv[1],
+               kv[2].front() + kv[2] + kv[2].back()}},
+             {{kv[0].front() + kv[0] + kv[0].back(),
+               kv[1].front() + kv[1] + kv[1].back(),
+               kv[2]}}, init,
              options) {
     static_assert(Spline::is_nonuniform(),
                   "Constructor only available for non-uniform splines");
