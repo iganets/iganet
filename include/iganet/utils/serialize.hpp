@@ -589,24 +589,12 @@ inline pugi::xml_node &to_xml(const utils::TensorArray<M> &tensors,
   return root;
 }
 
-/// @brief Converts an XML document object to a torch::TensorAccessor object.
-/// @tparam T Template parameter `T`.
-/// @tparam N Template parameter `N`.
-/// @param doc Value of `doc`.
-/// @param accessor Value of `accessor`.
-/// @param sizes Value of `sizes`.
-/// @param tag Value of `tag`.
-/// @param id Object identifier.
-/// @param label Object label.
-/// @param index Object index.
-/// @return Result of the operation.
 template <typename T, std::size_t N>
-inline torch::TensorAccessor<T, N> &
-from_xml(const pugi::xml_document &doc, torch::TensorAccessor<T, N> &accessor,
-         torch::IntArrayRef sizes, std::string tag = "Matrix", int id = 0,
-         const std::string &label = "", int index = -1) {
-  return from_xml(doc.child("xml"), accessor, sizes, tag, id, label, index);
-}
+inline torch::Tensor &from_xml(const pugi::xml_node &root,
+                               torch::Tensor &tensor,
+                               std::string tag = "Matrix", int id = 0,
+                               const std::string &label = "", bool alloc = true,
+                               int index = -1);
 
 /// @brief Converts an XML object to a torch::TensorAccessor object.
 /// @tparam T Template parameter `T`.
@@ -625,15 +613,35 @@ from_xml(const pugi::xml_node &root, torch::TensorAccessor<T, N> &accessor,
          torch::IntArrayRef sizes, std::string tag = "Matrix", int id = 0,
          const std::string &label = "", int index = -1) {
 
+  if (sizes != accessor.sizes())
+    throw std::runtime_error("Invalid accessor dimensions");
+
+  // Wrap the existing CPU storage without replacing it or losing its strides.
+  auto view = torch::from_blob(
+      accessor.data(), sizes, accessor.strides(),
+      torch::TensorOptions().dtype(c10::CppTypeToScalarType<T>::value));
+  from_xml<T, N>(root, view, tag, id, label, false, index);
   return accessor;
 }
 
+/// @brief Converts an XML document object to a torch::TensorAccessor object.
+/// @tparam T Template parameter `T`.
+/// @tparam N Template parameter `N`.
+/// @param doc Value of `doc`.
+/// @param accessor Value of `accessor`.
+/// @param sizes Value of `sizes`.
+/// @param tag Value of `tag`.
+/// @param id Object identifier.
+/// @param label Object label.
+/// @param index Object index.
+/// @return Result of the operation.
 template <typename T, std::size_t N>
-inline torch::Tensor &from_xml(const pugi::xml_node &root,
-                               torch::Tensor &tensor,
-                               std::string tag = "Matrix", int id = 0,
-                               const std::string &label = "", bool alloc = true,
-                               int index = -1);
+inline torch::TensorAccessor<T, N> &
+from_xml(const pugi::xml_document &doc, torch::TensorAccessor<T, N> &accessor,
+         torch::IntArrayRef sizes, std::string tag = "Matrix", int id = 0,
+         const std::string &label = "", int index = -1) {
+  return from_xml(doc.child("xml"), accessor, sizes, tag, id, label, index);
+}
 
 /// @brief Converts an XML document object to a torch::Tensor object.
 /// @tparam T Template parameter `T`.
