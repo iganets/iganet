@@ -61,7 +61,14 @@ public:
       const std::vector<int64_t> &layers,
       const std::vector<std::vector<std::any>> &activations,
       Options<real_t> options = Options<real_t>{}) {
-    assert(layers.size() == activations.size() + 1);
+    if (layers.empty() || layers.size() != activations.size() + 1)
+      throw std::invalid_argument("Expected one activation per linear layer");
+    for (auto width : layers)
+      if (width <= 0)
+        throw std::invalid_argument("Layer widths must be positive");
+    for (const auto &spec : activations)
+      if (spec.empty() || spec.front().type() != typeid(activation))
+        throw std::invalid_argument("Missing or invalid activation type");
 
     // Generate vector of linear layers and register them as layer[i]
     for (auto i = 0; i < layers.size() - 1; ++i) {

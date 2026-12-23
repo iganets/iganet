@@ -384,6 +384,18 @@ public:
   /// @return Result of the operation.
   inline const Options<real_t> &options() const noexcept { return options_; }
 
+private:
+  static void check_shapes(const utils::TensorArray<parDim_> &xi,
+                           const utils::TensorArray<parDim_> &indices) {
+    for (short_t i = 0; i < parDim_; ++i) {
+      if (xi[i].sizes() != indices[i].sizes())
+        throw std::invalid_argument("Knot indices must match coordinate shapes");
+      if (xi[0].sizes() != xi[i].sizes())
+        throw std::invalid_argument("Coordinate shapes must match");
+    }
+  }
+
+public:
   /// @brief Default constructor.
   ///
   /// @param[in] options Options configuration.
@@ -476,6 +488,10 @@ public:
 
     // Initialize knot vectors
     init_knots();
+    for (const auto &component : coeffs_)
+      if (!component.defined() || component.dim() == 0 ||
+          component.size(0) != ncumcoeffs())
+        throw std::invalid_argument("Invalid number of coefficients");
   }
 
   /// @brief Copy constructor.
@@ -1069,11 +1085,7 @@ public:
 
     else {
 
-      // Check compatibility of arguments
-      for (short_t i = 0; i < parDim_; ++i)
-        assert(xi[i].sizes() == knot_indices[i].sizes());
-      for (short_t i = 1; i < parDim_; ++i)
-        assert(xi[0].sizes() == xi[i].sizes());
+      check_shapes(xi, knot_indices);
 
       if constexpr (memory_optimized) {
         // memory-optimized
@@ -1165,11 +1177,7 @@ public:
 
     else {
 
-      // Check compatibility of arguments
-      for (short_t i = 0; i < parDim_; ++i)
-        assert(xi[i].sizes() == knot_indices[i].sizes());
-      for (short_t i = 1; i < parDim_; ++i)
-        assert(xi[0].sizes() == xi[i].sizes());
+      check_shapes(xi, knot_indices);
 
       if constexpr (memory_optimized) {
         // memory-optimized
@@ -1459,11 +1467,7 @@ public:
     }
 
     else {
-      // Check compatibility of arguments
-      for (short_t i = 0; i < parDim_; ++i)
-        assert(xi[i].sizes() == knot_indices[i].sizes());
-      for (short_t i = 1; i < parDim_; ++i)
-        assert(xi[0].sizes() == xi[i].sizes());
+      check_shapes(xi, knot_indices);
 
       if constexpr (memory_optimized) {
 
@@ -1539,11 +1543,7 @@ public:
     }
 
     else {
-      // Check compatibility of arguments
-      for (short_t i = 0; i < parDim_; ++i)
-        assert(xi[i].sizes() == knot_indices[i].sizes());
-      for (short_t i = 1; i < parDim_; ++i)
-        assert(xi[0].sizes() == xi[i].sizes());
+      check_shapes(xi, knot_indices);
 
       if constexpr (memory_optimized) {
 
@@ -3364,6 +3364,10 @@ public:
                         Options<real_t> options = Options<real_t>{})
       : Base(options) {
     init_knots(kv);
+    for (const auto &component : coeffs)
+      if (!component.defined() || component.dim() == 0 ||
+          component.size(0) != Base::ncumcoeffs())
+        throw std::invalid_argument("Invalid number of coefficients");
 
     // Copy/clone coefficients
     if (clone)
@@ -3385,10 +3389,15 @@ private:
     for (short_t i = 0; i < Base::parDim_; ++i) {
 
       // Check that knot vector has enough (n+p+1) entries
-      if (2 * Base::degrees_[i] > kv[i].size() - 2)
+      if (kv[i].size() < 2 * (static_cast<std::size_t>(Base::degrees_[i]) + 1))
         throw std::runtime_error("Knot vector is too short for an open knot "
                                  "vector (n+p+1 > 2*(p+1))");
 
+      if (!std::is_sorted(kv[i].begin(), kv[i].end()) ||
+          !std::all_of(kv[i].begin(), kv[i].end(),
+                       [](real_t knot) { return std::isfinite(knot); }) ||
+          kv[i][Base::degrees_[i]] >= kv[i][kv[i].size() - Base::degrees_[i] - 1])
+        throw std::invalid_argument("Expected finite, ordered knots with a nonempty parameter domain");
       Base::knots_[i] = utils::to_tensor(kv[i], Base::options_);
       Base::nknots_[i] = Base::knots_[i].size(0);
       Base::ncoeffs_[i] = Base::nknots_[i] - Base::degrees_[i] - 1;

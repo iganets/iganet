@@ -253,9 +253,6 @@ public:
   NonUniformNurbsCore(const Knots &kv, const utils::TensorArray<GeoDim + 1> &coeffs,
                       bool clone = false, Options<real_t> options = {})
       : Base(kv, coeffs, clone, options) {
-    for (const auto &component : coeffs)
-      if (component.numel() != Base::ncumcoeffs())
-        throw std::invalid_argument("Invalid number of NURBS coefficients");
     if (!torch::isfinite(weights()).all().template item<bool>() ||
         weights().lt(0).any().template item<bool>() ||
         !weights().gt(0).any().template item<bool>())
