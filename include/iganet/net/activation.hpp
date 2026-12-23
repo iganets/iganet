@@ -710,6 +710,8 @@ public:
     archive.write(key + ".eps", torch::full({1}, (double)this->options_.eps(),
                                             torch::kFloat64));
 
+    archive.write(key + ".num_groups",
+                  torch::tensor(options_.num_groups(), torch::kInt64));
     return archive;
   }
 
@@ -729,6 +731,9 @@ public:
     archive.read(key + ".bias", this->options_.bias());
     this->options_.eps(read_scalar<double>(archive, key + ".eps"));
 
+    torch::Tensor value;
+    if (archive.try_read(key + ".num_groups", value))
+      options_.num_groups(value.item<int64_t>());
     return archive;
   }
 
@@ -1340,6 +1345,8 @@ public:
     archive.write(key + ".eps", torch::full({1}, (double)this->options_.eps(),
                                             torch::kFloat64));
 
+    archive.write(key + ".normalized_shape",
+                  torch::tensor(options_.normalized_shape(), torch::kInt64));
     return archive;
   }
 
@@ -1359,6 +1366,12 @@ public:
     archive.read(key + ".bias", this->options_.bias());
     this->options_.eps(read_scalar<double>(archive, key + ".eps"));
 
+    torch::Tensor shape;
+    if (archive.try_read(key + ".normalized_shape", shape)) {
+      shape = shape.cpu().contiguous();
+      const auto *data = shape.data_ptr<int64_t>();
+      options_.normalized_shape(std::vector<int64_t>(data, data + shape.numel()));
+    }
     return archive;
   }
 
@@ -1680,6 +1693,7 @@ public:
     archive.write(key + ".type", torch::full({1}, static_cast<int64_t>(
                                                       activation::logsoftmax)));
 
+    archive.write(key + ".dim", torch::tensor(options_.dim(), torch::kInt64));
     return archive;
   }
 
@@ -1695,6 +1709,9 @@ public:
         static_cast<int64_t>(activation::logsoftmax))
       throw std::runtime_error("activation mismatch");
 
+    torch::Tensor value;
+    if (archive.try_read(key + ".dim", value))
+      options_.dim(value.item<int64_t>());
     return archive;
   }
 
@@ -2145,6 +2162,8 @@ public:
     archive.write(key + ".inplace",
                   torch::full({1}, (bool)this->options_.inplace()));
 
+    archive.write(key + ".training",
+                  torch::tensor(options_.training(), torch::kBool));
     return archive;
   }
 
@@ -2164,6 +2183,9 @@ public:
     this->options_.upper(read_scalar<double>(archive, key + ".upper"));
     this->options_.inplace(read_scalar<bool>(archive, key + ".inplace"));
 
+    torch::Tensor value;
+    if (archive.try_read(key + ".training", value))
+      options_.training(value.item<bool>());
     return archive;
   }
 
