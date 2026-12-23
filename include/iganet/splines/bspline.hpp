@@ -1009,7 +1009,7 @@ public:
   /// @param xi Parametric coordinates.
   /// @return Result of the operation.
   template <deriv deriv = deriv::func, bool memory_optimized = false>
-  inline auto eval_tr(const utils::TensorArray<parDim_> &xi) const {
+  inline auto eval_tr(const utils::TensorArray<sizeof...(Degrees)> &xi) const {
     return eval_tr<deriv, memory_optimized>(xi, find_knot_indices(xi));
   }
   /// @}
@@ -1359,7 +1359,8 @@ public:
   /// @param xi Parametric coordinates.
   /// @return Result of the operation.
   template <deriv deriv = deriv::func, bool memory_optimized = false>
-  inline auto eval_basfunc(const utils::TensorArray<parDim_> &xi) const {
+  inline auto
+  eval_basfunc(const utils::TensorArray<sizeof...(Degrees)> &xi) const {
     if constexpr (parDim_ == 0) {
       if constexpr (deriv == deriv::func)
         return torch::ones_like(coeffs_[0]);
@@ -1392,7 +1393,8 @@ public:
   /// @param xi Parametric coordinates.
   /// @return Result of the operation.
   template <deriv deriv = deriv::func, bool memory_optimized = false>
-  inline auto eval_basfunc_tr(const utils::TensorArray<parDim_> &xi) const {
+  inline auto
+  eval_basfunc_tr(const utils::TensorArray<sizeof...(Degrees)> &xi) const {
     if constexpr (parDim_ == 0) {
       if constexpr (deriv == deriv::func)
         return torch::ones_like(coeffs_[0]);
@@ -3537,7 +3539,7 @@ public:
       throw std::runtime_error("Invalid parametric dimension");
   }
   template <deriv deriv = deriv::func, bool memory_optimized = false>
-  inline auto eval_tr(const utils::TensorArray<Base::parDim_> &xi) const {
+  inline auto eval_tr(const utils::TensorArray<sizeof...(Degrees)> &xi) const {
     return Base::template eval_tr<deriv, memory_optimized>(
         xi, find_knot_indices(xi));
   }
@@ -3552,7 +3554,8 @@ public:
       throw std::runtime_error("Invalid parametric dimension");
   }
   template <deriv deriv = deriv::func, bool memory_optimized = false>
-  inline auto eval_basfunc(const utils::TensorArray<Base::parDim_> &xi) const {
+  inline auto
+  eval_basfunc(const utils::TensorArray<sizeof...(Degrees)> &xi) const {
     return Base::template eval_basfunc<deriv, memory_optimized>(
         xi, find_knot_indices(xi));
   }
@@ -3568,7 +3571,7 @@ public:
   }
   template <deriv deriv = deriv::func, bool memory_optimized = false>
   inline auto
-  eval_basfunc_tr(const utils::TensorArray<Base::parDim_> &xi) const {
+  eval_basfunc_tr(const utils::TensorArray<sizeof...(Degrees)> &xi) const {
     return Base::template eval_basfunc_tr<deriv, memory_optimized>(
         xi, find_knot_indices(xi));
   }
