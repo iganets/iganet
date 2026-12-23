@@ -1287,7 +1287,7 @@ blocktensor_unary_op(arccosh);
 
 /// @brief Returns a new block tensor with the elements of `other`,
 /// scaled by `alpha`, added to the elements of `input`.
-template <typename T, typename U, typename V, std::size_t... Dims>
+template <typename T, typename U, typename V = double, std::size_t... Dims>
 inline auto add(const BlockTensor<T, Dims...> &input,
                 const BlockTensor<U, Dims...> &other, V alpha = 1.0) {
   BlockTensor<std::common_type_t<T, U>, Dims...> result;
@@ -1305,7 +1305,7 @@ inline auto add(const BlockTensor<T, Dims...> &input,
 
 /// @brief Returns a new block tensor with the elements of `other`,
 /// scaled by `alpha`, added to the elements of `input`.
-template <typename T, typename U, typename V, std::size_t... Dims>
+template <typename T, typename U, typename V = double, std::size_t... Dims>
 inline auto add(const BlockTensor<T, Dims...> &input, U other, V alpha = 1.0) {
   BlockTensor<T, Dims...> result;
   for (std::size_t idx = 0; idx < (Dims * ...); ++idx)
@@ -1323,11 +1323,11 @@ inline auto add(const BlockTensor<T, Dims...> &input, U other, V alpha = 1.0) {
 /// @param other Second input value.
 /// @param alpha Scaling factor.
 /// @return Result of the operation.
-template <typename T, typename U, typename V, std::size_t... Dims>
+template <typename T, typename U, typename V = double, std::size_t... Dims>
 inline auto add(T input, const BlockTensor<U, Dims...> &other, V alpha = 1.0) {
   BlockTensor<U, Dims...> result;
   for (std::size_t idx = 0; idx < (Dims * ...); ++idx)
-    result[idx] = std::make_shared<T>(torch::add(input, *other[idx], alpha));
+    result[idx] = std::make_shared<U>(input + *other[idx] * alpha);
   return result;
 }
 
@@ -1535,9 +1535,17 @@ blocktensor_binary_op(fmod);
 /// the elements of `input`.
 blocktensor_unary_op(frac);
 
-/// @brief Returns a new block tensor with the decomposition of the
-/// elements of `input` into mantissae and exponents.
-blocktensor_unary_op(frexp);
+/// @brief Decomposes each block into mantissae and integer exponents.
+template <typename T, std::size_t... Dims>
+inline auto frexp(const BlockTensor<T, Dims...> &input) {
+  BlockTensor<T, Dims...> mantissae, exponents;
+  for (std::size_t i = 0; i < input.entries(); ++i) {
+    auto [m, e] = torch::frexp(input(i));
+    mantissae.set(i, std::move(m));
+    exponents.set(i, std::move(e));
+  }
+  return std::make_tuple(std::move(mantissae), std::move(exponents));
+}
 
 /// @brief Returns a new block tensor with the imaginary values of
 /// the elements of `input`.
