@@ -70,7 +70,7 @@ public:
   /// the additive constant `degree_elevate`.
   template <std::make_signed_t<short_t> degree_elevate = 0>
   using self_type =
-      Base::template derived_type<UniformNurbsCore, degree_elevate>;
+      UniformNurbsCore<real_t, GeoDim, (Degrees + degree_elevate)...>;
 
   /// @brief Deduces the derived self-type when exposed to different
   /// class template parameters `real_t` and `GeoDim`, and the
@@ -193,14 +193,12 @@ public:
 /// the core functionality of non-uniform B-splines.
 template <typename real_t, short_t GeoDim, short_t... Degrees>
 class NonUniformNurbsCore
-    : public NonUniformBSplineCore<real_t, GeoDim, Degrees...> {
+    : public NonUniformBSplineCore<real_t, GeoDim + 1, Degrees...> {
 private:
   /// @brief Base type.
-  using Base = NonUniformBSplineCore<real_t, GeoDim, Degrees...>;
+  using Base = NonUniformBSplineCore<real_t, GeoDim + 1, Degrees...>;
 
-protected:
-  /// @brief Tensor storing the weights.
-  torch::Tensor weights_;
+  using Knots = std::array<std::vector<real_t>, Base::parDim_>;
 
 public:
   /// @brief Value type.
@@ -219,7 +217,7 @@ public:
   /// the additive constant `degree_elevate`.
   template <std::make_signed_t<short_t> degree_elevate = 0>
   using self_type =
-      Base::template derived_type<NonUniformNurbsCore, degree_elevate>;
+      derived_type<NonUniformNurbsCore, degree_elevate>;
 
   /// @brief Deduces the derived self-type when exposed to different
   /// class template parameters `real_t` and `GeoDim`, and the
@@ -241,6 +239,32 @@ public:
   /// @brief Returns true if the B-spline is non-uniform.
   /// @return Result of the operation.
   static constexpr bool is_nonuniform() { return true; }
+
+  explicit NonUniformNurbsCore(Options<real_t> options = {}) : Base(options) {}
+
+  /// Coordinates are stored as (w*x, ..., w) so refinement acts on weights too.
+  explicit NonUniformNurbsCore(const Knots &kv, enum init init = init::greville,
+                               Options<real_t> options = {})
+      : Base(kv, init, options) {
+    if (weights().defined())
+      weights() = torch::ones_like(weights(), options);
+  }
+
+  NonUniformNurbsCore(const Knots &kv, const utils::TensorArray<GeoDim + 1> &coeffs,
+                      bool clone = false, Options<real_t> options = {})
+      : Base(kv, coeffs, clone, options) {
+    for (const auto &component : coeffs)
+      if (component.numel() != Base::ncumcoeffs())
+        throw std::invalid_argument("Invalid number of NURBS coefficients");
+    if (!torch::isfinite(weights()).all().template item<bool>() ||
+        weights().lt(0).any().template item<bool>() ||
+        !weights().gt(0).any().template item<bool>())
+      throw std::invalid_argument("Expected finite nonnegative NURBS weights with at least one positive entry");
+  }
+
+  static constexpr short_t geoDim() noexcept { return GeoDim; }
+  const torch::Tensor &weights() const noexcept { return Base::coeffs_[GeoDim]; }
+  torch::Tensor &weights() noexcept { return Base::coeffs_[GeoDim]; }
 };
 
 /// @brief Tensor-product uniform Nurbs.

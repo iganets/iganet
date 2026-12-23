@@ -3371,7 +3371,7 @@ public:
         Base::coeffs_[i] = coeffs[i]
                                .clone()
                                .to(options.requires_grad(false))
-                               .requires_grad_(Base::options.requires_grad());
+                               .requires_grad_(options.requires_grad());
     else
       for (short_t i = 0; i < Base::geoDim_; ++i)
         Base::coeffs_[i] = coeffs[i];
