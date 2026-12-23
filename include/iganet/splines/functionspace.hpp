@@ -480,6 +480,7 @@ private:
                                  const std::string &label = "") const {
 
     (std::get<Is>(spline_).to_xml(root, id, label, Is), ...);
+    (std::get<Is>(boundary_).to_xml(root, id, label, Is), ...);
     return root;
   }
 
@@ -516,6 +517,8 @@ private:
                                   const std::string &label = "") {
 
     (std::get<Is>(spline_).from_xml(root, id, label, Is), ...);
+    if (root.child("Boundary"))
+      (std::get<Is>(boundary_).from_xml(root, id, label, Is), ...);
     return *this;
   }
 
@@ -951,69 +954,26 @@ public:
 private:
   /// @brief Returns a copy of the function space object with settings from
   /// options.
-  template <typename real_t, std::size_t... Is, std::size_t... Js>
-  inline auto to_(std::index_sequence<Is...>, std::index_sequence<Js...>,
-                  Options<real_t> options) const {
-    return FunctionSpace<
-        typename Splines::template real_derived_self_type<real_t>...,
-        typename Boundaries::template real_derived_self_type<real_t>...>(
-        std::get<Is>(spline_).to(options)...,
-        std::get<Js>(boundary_).to(options)...);
+  template <class Convert, std::size_t... I>
+  auto convert(Convert convert_one, std::index_sequence<I...>) const {
+    auto spaces = std::make_tuple(convert_one(std::get<I>(spline_))...);
+    auto boundaries = std::make_tuple(convert_one(std::get<I>(boundary_))...);
+    return FunctionSpace<decltype(spaces), decltype(boundaries)>(
+        std::move(spaces), std::move(boundaries));
   }
 
 public:
-  /// @brief Returns a copy of the function space object with settings from
-  /// options.
-  /// @tparam real_t Template parameter `real_t`.
-  /// @param options Configuration options.
-  /// @return Result of the operation.
-  template <typename real_t> inline auto to(Options<real_t> options) const {
-    return to_(std::make_index_sequence<FunctionSpace::nspaces()>{},
-               std::make_index_sequence<FunctionSpace::nboundaries()>{},
-               options);
+  template <typename T> auto to(Options<T> options) const {
+    return convert([&](const auto &part) { return part.to(options); },
+                   std::index_sequence_for<Splines...>{});
   }
-
-private:
-  /// @brief Returns a copy of the function space object with settings from
-  /// device.
-  template <std::size_t... Is, std::size_t... Js>
-  inline auto to_(std::index_sequence<Is...>, std::index_sequence<Js...>,
-                  torch::Device device) const {
-    return FunctionSpace(std::get<Is>(spline_).to(device)...,
-                         std::get<Js>(boundary_).to(device)...);
+  auto to(torch::Device device) const {
+    return convert([&](const auto &part) { return part.to(device); },
+                   std::index_sequence_for<Splines...>{});
   }
-
-public:
-  /// @brief Returns a copy of the function space object with settings from
-  /// device.
-  /// @param device Target device.
-  /// @return Result of the operation.
-  inline auto to(torch::Device device) const {
-    return to_(std::make_index_sequence<FunctionSpace::nspaces()>{},
-               std::make_index_sequence<FunctionSpace::nboundaries()>{},
-               device);
-  }
-
-private:
-  /// @brief Returns a copy of the function space object with real_t type.
-  template <typename real_t, std::size_t... Is, std::size_t... Js>
-  inline auto to_(std::index_sequence<Is...>,
-                  std::index_sequence<Js...>) const {
-    return FunctionSpace<
-        typename Splines::template real_derived_self_type<real_t>...,
-        typename Boundaries::template real_derived_self_type<real_t>...>(
-        std::get<Is>(spline_).template to<real_t>()...,
-        std::get<Js>(boundary_).template to<real_t>()...);
-  }
-
-public:
-  /// @brief Returns a copy of the function space object with real_t type.
-  /// @tparam real_t Template parameter `real_t`.
-  /// @return Result of the operation.
-  template <typename real_t> inline auto to() const {
-    return to_<real_t>(
-        std::make_index_sequence<FunctionSpace::nspaces()>{},
-        std::make_index_sequence<FunctionSpace::nboundaries()>{});
+  template <typename T> auto to() const {
+    return convert([](const auto &part) { return part.template to<T>(); },
+                   std::index_sequence_for<Splines...>{});
   }
 
 private:
@@ -2865,6 +2825,9 @@ public:
         boundary_(spline.ncoeffs(), init::none, spline.options()) {
     boundary_.from_full_tensor(spline_.as_tensor());
   }
+
+  FunctionSpace(Spline spline, Boundary boundary)
+      : spline_(std::move(spline)), boundary_(std::move(boundary)) {}
   /// @}
 
   /// @brief Returns the number of function spaces.
@@ -2930,8 +2893,8 @@ public:
 
   /// @brief Returns a clone of the function space.
   /// @return Result of the operation.
-  inline constexpr FunctionSpace clone() const noexcept {
-    return FunctionSpace(*this);
+  inline FunctionSpace clone() const {
+    return FunctionSpace(spline_.clone(), Boundary(boundary_, true));
   }
 
   /// @brief Returns a subset of the tuple of function spaces.
@@ -3055,7 +3018,8 @@ public:
   /// @return Result of the operation.
   inline pugi::xml_node &to_xml(pugi::xml_node &root, int id = 0,
                                 const std::string &label = "") const {
-    return spline_.to_xml(root, id, label);
+    spline_.to_xml(root, id, label);
+    return boundary_.to_xml(root, id, label);
   }
 
   /// @brief Updates the function space object from XML object.
@@ -3076,6 +3040,8 @@ public:
   inline FunctionSpace &from_xml(const pugi::xml_node &root, int id = 0,
                                  const std::string &label = "") {
     spline_.from_xml(root, id, label);
+    if (root.child("Boundary"))
+      boundary_.from_xml(root, id, label);
     return *this;
   }
 
@@ -3310,34 +3276,19 @@ public:
     return *this;
   }
 
-  /// @brief Returns a copy of the function space object with settings from
-  /// options.
-  /// @tparam real_t Template parameter `real_t`.
-  /// @param options Configuration options.
-  /// @return Result of the operation.
-  template <typename real_t> inline auto to(Options<real_t> options) const {
-    return FunctionSpace<
-        typename spline_type::template real_derived_self_type<real_t>,
-        typename boundary_type::template real_derived_self_type<real_t>>(
+  template <typename T> auto to(Options<T> options) const {
+    return FunctionSpace<decltype(spline_.to(options)), decltype(boundary_.to(options))>(
         spline_.to(options), boundary_.to(options));
   }
 
-  /// @brief Returns a copy of the function space object with settings from
-  /// device.
-  /// @param device Target device.
-  /// @return Result of the operation.
-  inline auto to(torch::Device device) const {
+  auto to(torch::Device device) const {
     return FunctionSpace(spline_.to(device), boundary_.to(device));
   }
 
-  /// @brief Returns a copy of the function space object with real_t type.
-  /// @tparam real_t Template parameter `real_t`.
-  /// @return Result of the operation.
-  template <typename real_t> inline auto to() const {
-    return FunctionSpace<
-        typename spline_type::template real_derived_self_type<real_t>,
-        typename boundary_type::template real_derived_self_type<real_t>>(
-        spline_.template to<real_t>(), boundary_.template to<real_t>());
+  template <typename T> auto to() const {
+    return FunctionSpace<decltype(spline_.template to<T>()),
+                         decltype(boundary_.template to<T>())>(
+        spline_.template to<T>(), boundary_.template to<T>());
   }
 
   /// @brief Scales the function space object by a scalar.
