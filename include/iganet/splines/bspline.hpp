@@ -4350,7 +4350,7 @@ public:
   /// @return Result of the operation.
   inline auto norm() const {
     return torch::mean(
-        torch::pow(BSplineCore::eval(BSplineCore::greville())(0), 2));
+        torch::pow(*BSplineCore::eval(BSplineCore::greville())[0], 2));
   }
 
   /// @brief Scales the B-spline object by a scalar.
@@ -4455,7 +4455,7 @@ public:
 
     utils::TensorArray<3> coeffs;
     coeffs[0] =
-        std::cos(angle[0]) * std::cos(angle[1]) * BSplineCore::coeffs(0) +
+        std::cos(angle[2]) * std::cos(angle[1]) * BSplineCore::coeffs(0) +
         (std::sin(angle[0]) * std::sin(angle[1]) * std::cos(angle[2]) -
          std::cos(angle[0]) * std::sin(angle[2])) *
             BSplineCore::coeffs(1) +
