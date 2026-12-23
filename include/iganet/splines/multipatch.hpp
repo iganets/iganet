@@ -37,6 +37,36 @@ public:
       throw std::invalid_argument("An interface requires two valid patches");
     if (sides_[0] == none || sides_[1] == none)
       throw std::invalid_argument("An interface requires two valid sides");
+    if constexpr (requires { Patch::parDim(); }) {
+      if (firstSide > 2 * Patch::parDim() || secondSide > 2 * Patch::parDim())
+        throw std::invalid_argument("Interface side outside patch dimension");
+      for (short_t axis = 0; axis < Patch::parDim(); ++axis)
+        direction_.push_back(axis);
+      orientation_.assign(Patch::parDim(), 1);
+      std::swap(direction_[(firstSide - 1) / 2],
+                direction_[(secondSide - 1) / 2]);
+    }
+  }
+
+  const auto &direction() const { return direction_; }
+  const auto &orientation() const { return orientation_; }
+
+  void setMapping(std::vector<short_t> direction,
+                  std::vector<short_t> orientation) {
+    auto sorted = direction;
+    std::sort(sorted.begin(), sorted.end());
+    if (sorted.size() != Patch::parDim() ||
+        orientation.size() != Patch::parDim())
+      throw std::runtime_error("Invalid interface mapping size");
+    for (short_t axis = 0; axis < Patch::parDim(); ++axis)
+      if (sorted[axis] != axis ||
+          (orientation[axis] != 0 && orientation[axis] != 1))
+        throw std::runtime_error(
+            "Invalid interface permutation or orientation");
+    if (direction[(firstSide() - 1) / 2] != (secondSide() - 1) / 2)
+      throw std::runtime_error("Interface normal axes do not match");
+    direction_ = std::move(direction);
+    orientation_ = std::move(orientation);
   }
 
   /// @brief Returns one of the two patches.
@@ -95,6 +125,7 @@ public:
 private:
   std::array<std::shared_ptr<Patch>, 2> patches_;
   std::array<enum side, 2> sides_;
+  std::vector<short_t> direction_, orientation_;
 };
 
 /// @brief Multi-patch container class.
@@ -187,7 +218,20 @@ public:
 
   /// @brief Returns the number of outer boundaries.
   /// @return Result of the operation.
-  [[nodiscard]] std::size_t nboundaries() const { return patches_.size(); }
+  [[nodiscard]] std::size_t nboundaries() const {
+    std::size_t count = 0;
+    for (const auto &patch : patches_)
+      for (short_t side = 1; side <= 2 * Patch::parDim(); ++side)
+        if (std::none_of(interfaces_.begin(), interfaces_.end(),
+                         [&](const auto &edge) {
+                           return (edge.patchPtr(0) == patch &&
+                                   edge.firstSide() == side) ||
+                                  (edge.patchPtr(1) == patch &&
+                                   edge.secondSide() == side);
+                         }))
+          ++count;
+    return count;
+  }
 
 public:
   /// @brief Adds a single patch
@@ -234,27 +278,35 @@ public:
                            enum side firstSide,
                            std::shared_ptr<Patch> secondPatch,
                            enum side secondSide) {
-    if (std::find(patches_.begin(), patches_.end(), firstPatch) ==
-            patches_.end() ||
-        std::find(patches_.begin(), patches_.end(), secondPatch) ==
-            patches_.end())
-      throw std::invalid_argument(
-          "Interface patches must belong to the MultiPatch");
-
-    const std::size_t index = interfaces_.size();
-    interfaces_.emplace_back(std::move(firstPatch), firstSide,
-                             std::move(secondPatch), secondSide);
-    return index;
+    return addInterface(
+        interface_type(firstPatch, firstSide, secondPatch, secondSide));
   }
 
-  /// @brief Adds an interface object.
-  /// @param patchInterface Value of `patchInterface`.
-  /// @return Result of the operation.
-  std::size_t addInterface(interface_type patchInterface) {
-    return addInterface(patchInterface.patchPtr(0), patchInterface.side(0),
-                        patchInterface.patchPtr(1), patchInterface.side(1));
+  /// @brief Adds an interface and preserves its axis mapping.
+  std::size_t addInterface(interface_type edge) {
+    for (auto i : {0, 1})
+      if (std::find(patches_.begin(), patches_.end(), edge.patchPtr(i)) ==
+          patches_.end())
+        throw std::invalid_argument(
+            "Interface patches must belong to the MultiPatch");
+    appendInterface(interfaces_, std::move(edge));
+    return interfaces_.size() - 1;
   }
 
+private:
+  static void appendInterface(std::vector<interface_type> &edges,
+                              interface_type edge) {
+    for (const auto &prior : edges)
+      for (auto i : {0, 1})
+        if (prior.patchPtr(i) == edge.patchPtr(0) &&
+            prior.side(i) == edge.side(0) &&
+            prior.patchPtr(1 - i) == edge.patchPtr(1) &&
+            prior.side(1 - i) == edge.side(1))
+          throw std::invalid_argument("Duplicate patch interface");
+    edges.push_back(std::move(edge));
+  }
+
+public:
   /// @brief Removes a single interface.
   /// @param index Object index.
   void removeInterface(std::size_t index) {
@@ -499,21 +551,8 @@ public:
       interfaceJson["sides"] = {static_cast<short_t>(patchInterface.side(0)),
                                 static_cast<short_t>(patchInterface.side(1))};
 
-      const short_t firstAxis =
-          (static_cast<short_t>(patchInterface.side(0)) - 1) / 2;
-      const short_t secondAxis =
-          (static_cast<short_t>(patchInterface.side(1)) - 1) / 2;
-      interfaceJson["direction"] = nlohmann::json::array();
-      interfaceJson["orientation"] = nlohmann::json::array();
-      for (short_t axis = 0; axis < Patch::parDim(); ++axis) {
-        short_t mappedAxis = axis;
-        if (axis == firstAxis)
-          mappedAxis = secondAxis;
-        else if (axis == secondAxis)
-          mappedAxis = firstAxis;
-        interfaceJson["direction"].push_back(mappedAxis);
-        interfaceJson["orientation"].push_back(1);
-      }
+      interfaceJson["direction"] = patchInterface.direction();
+      interfaceJson["orientation"] = patchInterface.orientation();
       json["interfaces"].push_back(std::move(interfaceJson));
     }
 
@@ -599,9 +638,12 @@ public:
         throw std::runtime_error(
             "MultiPatch JSON has invalid interface orientation data");
 
-      parsedInterfaces.emplace_back(
+      interface_type edge(
           parsedPatches[patchIndices[0]], static_cast<enum side>(sides[0]),
           parsedPatches[patchIndices[1]], static_cast<enum side>(sides[1]));
+      edge.setMapping(item.at("direction").get<std::vector<short_t>>(),
+                      item.at("orientation").get<std::vector<short_t>>());
+      appendInterface(parsedInterfaces, std::move(edge));
     }
 
     if (!createPatches)
@@ -659,26 +701,15 @@ public:
       interfaceData << "\n      ";
       const auto firstPatch = findPatchIndex(patchInterface.patchPtr(0).get());
       const auto secondPatch = findPatchIndex(patchInterface.patchPtr(1).get());
-      const short_t firstAxis =
-          (static_cast<short_t>(patchInterface.side(0)) - 1) / 2;
-      const short_t secondAxis =
-          (static_cast<short_t>(patchInterface.side(1)) - 1) / 2;
-
       interfaceData << firstPatch << ' '
                     << static_cast<short_t>(patchInterface.side(0)) << ' '
                     << secondPatch << ' '
                     << static_cast<short_t>(patchInterface.side(1));
 
-      for (short_t axis = 0; axis < Patch::parDim(); ++axis) {
-        short_t mappedAxis = axis;
-        if (axis == firstAxis)
-          mappedAxis = secondAxis;
-        else if (axis == secondAxis)
-          mappedAxis = firstAxis;
-        interfaceData << ' ' << mappedAxis;
-      }
-      for (short_t axis = 0; axis < Patch::parDim(); ++axis)
-        interfaceData << " 1";
+      for (auto axis : patchInterface.direction())
+        interfaceData << ' ' << axis;
+      for (auto sign : patchInterface.orientation())
+        interfaceData << ' ' << sign;
     }
     if (!interfaces_.empty())
       interfaceData << "\n    ";
@@ -809,9 +840,11 @@ public:
       std::size_t secondPatchIndex;
       short_t firstSide;
       short_t secondSide;
+      if ((item >> std::ws).eof())
+        continue;
       if (!(item >> firstPatchIndex >> firstSide >> secondPatchIndex >>
             secondSide))
-        continue;
+        throw std::runtime_error("Malformed interface endpoints");
 
       if (firstPatchIndex >= parsedPatches.size() ||
           secondPatchIndex >= parsedPatches.size() || firstSide <= none ||
@@ -819,19 +852,19 @@ public:
           secondSide > 2 * Patch::parDim())
         throw std::runtime_error("MultiPatch XML has an invalid interface");
 
-      short_t topologyEntry;
-      for (short_t entry = 0; entry < 2 * Patch::parDim(); ++entry) {
-        if (!(item >> topologyEntry))
-          throw std::runtime_error(
-              "MultiPatch XML has incomplete interface orientation data");
-      }
-      if (item >> topologyEntry)
-        throw std::runtime_error(
-            "MultiPatch XML has excess interface orientation data");
-
-      parsedInterfaces.emplace_back(
+      std::vector<short_t> direction(Patch::parDim()),
+          orientation(Patch::parDim());
+      for (auto *mapping : {&direction, &orientation})
+        for (auto &value : *mapping)
+          if (!(item >> value))
+            throw std::runtime_error("Incomplete interface mapping");
+      if (!(item >> std::ws).eof())
+        throw std::runtime_error("Excess interface mapping data");
+      interface_type edge(
           parsedPatches[firstPatchIndex], static_cast<enum side>(firstSide),
           parsedPatches[secondPatchIndex], static_cast<enum side>(secondSide));
+      edge.setMapping(std::move(direction), std::move(orientation));
+      appendInterface(parsedInterfaces, std::move(edge));
     }
 
     if (!createPatches)
