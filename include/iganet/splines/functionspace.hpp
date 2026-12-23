@@ -134,6 +134,26 @@ protected:
   /// @brief Boundaries.
   boundary_type boundary_;
 
+  // A trace omits the coordinate normal to its face. Reduce continuity
+  // only along retained axes and keep the original (possibly nonuniform) knots.
+  template <std::size_t I> void reduce_continuity(int axis = -1) {
+    auto &spline = std::get<I>(spline_);
+    auto &boundary = std::get<I>(boundary_);
+    spline.reduce_continuity(1, axis);
+    if constexpr (parDim<I>() > 1) {
+      auto reduce = [&]<std::size_t F>() {
+        constexpr int normal = F / 2;
+        if (axis != normal)
+          std::get<F>(boundary.sides()).reduce_continuity(
+              1, axis > normal ? axis - 1 : axis);
+      };
+      [&]<std::size_t... F>(std::index_sequence<F...>) {
+        (reduce.template operator()<F>(), ...);
+      }(std::make_index_sequence<2 * parDim<I>()>{});
+    }
+    boundary.from_full_tensor(spline.as_tensor());
+  }
+
 public:
   /// @brief Default constructor.
   FunctionSpace() = default;
@@ -3675,7 +3695,7 @@ public:
       : Base(ncoeffs + utils::to_array(1_i64), ncoeffs, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "TH function space requires non-uniform splines");
-    Base::template space<0>().reduce_continuity();
+    Base::template reduce_continuity<0>();
   }
 
   /// @brief Provides the `TH` operation.
@@ -3689,7 +3709,7 @@ public:
       : Base({{kv[0].front() + kv[0] + kv[0].back()}}, kv, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "TH function space requires non-uniform splines");
-    Base::template space<0>().reduce_continuity();
+    Base::template reduce_continuity<0>();
   }
   /// @}
 
@@ -3746,8 +3766,8 @@ public:
              ncoeffs + utils::to_array(1_i64, 1_i64), ncoeffs, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "TH function space requires non-uniform splines");
-    Base::template space<0>().reduce_continuity();
-    Base::template space<1>().reduce_continuity();
+    Base::template reduce_continuity<0>();
+    Base::template reduce_continuity<1>();
   }
 
   /// @brief Provides the `TH` operation.
@@ -3765,8 +3785,8 @@ public:
              kv, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "TH function space requires non-uniform splines");
-    Base::template space<0>().reduce_continuity();
-    Base::template space<1>().reduce_continuity();
+    Base::template reduce_continuity<0>();
+    Base::template reduce_continuity<1>();
   }
   /// @}
 
@@ -3835,9 +3855,9 @@ public:
              options) {
     static_assert(Spline::is_nonuniform(),
                   "TH function space requires non-uniform splines");
-    Base::template space<0>().reduce_continuity();
-    Base::template space<1>().reduce_continuity();
-    Base::template space<2>().reduce_continuity();
+    Base::template reduce_continuity<0>();
+    Base::template reduce_continuity<1>();
+    Base::template reduce_continuity<2>();
   }
 
   /// @brief Provides the `TH` operation.
@@ -3860,9 +3880,9 @@ public:
              kv, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "TH function space requires non-uniform splines");
-    Base::template space<0>().reduce_continuity();
-    Base::template space<1>().reduce_continuity();
-    Base::template space<2>().reduce_continuity();
+    Base::template reduce_continuity<0>();
+    Base::template reduce_continuity<1>();
+    Base::template reduce_continuity<2>();
   }
   /// @}
 
@@ -3940,10 +3960,10 @@ public:
              init, options) {
     static_assert(Spline::is_nonuniform(),
                   "TH function space requires non-uniform splines");
-    Base::template space<0>().reduce_continuity();
-    Base::template space<1>().reduce_continuity();
-    Base::template space<2>().reduce_continuity();
-    Base::template space<3>().reduce_continuity();
+    Base::template reduce_continuity<0>();
+    Base::template reduce_continuity<1>();
+    Base::template reduce_continuity<2>();
+    Base::template reduce_continuity<3>();
   }
 
   /// @brief Provides the `TH` operation.
@@ -3973,10 +3993,10 @@ public:
              kv, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "TH function space requires non-uniform splines");
-    Base::template space<0>().reduce_continuity();
-    Base::template space<1>().reduce_continuity();
-    Base::template space<2>().reduce_continuity();
-    Base::template space<3>().reduce_continuity();
+    Base::template reduce_continuity<0>();
+    Base::template reduce_continuity<1>();
+    Base::template reduce_continuity<2>();
+    Base::template reduce_continuity<3>();
   }
   /// @}
 
@@ -4090,8 +4110,8 @@ public:
              ncoeffs + utils::to_array(1_i64, 1_i64), ncoeffs, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "NE function space requires non-uniform splines");
-    Base::template space<0>().reduce_continuity(1, 1);
-    Base::template space<1>().reduce_continuity(1, 0);
+    Base::template reduce_continuity<0>(1);
+    Base::template reduce_continuity<1>(0);
   }
 
   /// @brief Provides the `NE` operation.
@@ -4109,8 +4129,8 @@ public:
              kv, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "NE function space requires non-uniform splines");
-    Base::template space<0>().reduce_continuity(1, 1);
-    Base::template space<1>().reduce_continuity(1, 0);
+    Base::template reduce_continuity<0>(1);
+    Base::template reduce_continuity<1>(0);
   }
   /// @}
 
@@ -4179,9 +4199,12 @@ public:
              options) {
     static_assert(Spline::is_nonuniform(),
                   "NE function space requires non-uniform splines");
-    Base::template space<0>().reduce_continuity(1, 1).reduce_continuity(1, 2);
-    Base::template space<1>().reduce_continuity(1, 0).reduce_continuity(1, 2);
-    Base::template space<2>().reduce_continuity(1, 0).reduce_continuity(1, 1);
+    Base::template reduce_continuity<0>(1);
+    Base::template reduce_continuity<0>(2);
+    Base::template reduce_continuity<1>(0);
+    Base::template reduce_continuity<1>(2);
+    Base::template reduce_continuity<2>(0);
+    Base::template reduce_continuity<2>(1);
   }
 
   /// @brief Provides the `NE` operation.
@@ -4204,9 +4227,12 @@ public:
              kv, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "NE function space requires non-uniform splines");
-    Base::template space<0>().reduce_continuity(1, 1).reduce_continuity(1, 2);
-    Base::template space<1>().reduce_continuity(1, 0).reduce_continuity(1, 2);
-    Base::template space<2>().reduce_continuity(1, 0).reduce_continuity(1, 1);
+    Base::template reduce_continuity<0>(1);
+    Base::template reduce_continuity<0>(2);
+    Base::template reduce_continuity<1>(0);
+    Base::template reduce_continuity<1>(2);
+    Base::template reduce_continuity<2>(0);
+    Base::template reduce_continuity<2>(1);
   }
   /// @}
 
@@ -4284,22 +4310,18 @@ public:
              init, options) {
     static_assert(Spline::is_nonuniform(),
                   "NE function space requires non-uniform splines");
-    Base::template space<0>()
-        .reduce_continuity(1, 1)
-        .reduce_continuity(1, 2)
-        .reduce_continuity(1, 3);
-    Base::template space<1>()
-        .reduce_continuity(1, 0)
-        .reduce_continuity(1, 2)
-        .reduce_continuity(1, 3);
-    Base::template space<2>()
-        .reduce_continuity(1, 0)
-        .reduce_continuity(1, 1)
-        .reduce_continuity(1, 3);
-    Base::template space<3>()
-        .reduce_continuity(1, 0)
-        .reduce_continuity(1, 1)
-        .reduce_continuity(1, 2);
+    Base::template reduce_continuity<0>(1);
+    Base::template reduce_continuity<0>(2);
+    Base::template reduce_continuity<0>(3);
+    Base::template reduce_continuity<1>(0);
+    Base::template reduce_continuity<1>(2);
+    Base::template reduce_continuity<1>(3);
+    Base::template reduce_continuity<2>(0);
+    Base::template reduce_continuity<2>(1);
+    Base::template reduce_continuity<2>(3);
+    Base::template reduce_continuity<3>(0);
+    Base::template reduce_continuity<3>(1);
+    Base::template reduce_continuity<3>(2);
   }
 
   /// @brief Provides the `NE` operation.
@@ -4330,22 +4352,18 @@ public:
              kv, init, options) {
     static_assert(Spline::is_nonuniform(),
                   "NE function space requires non-uniform splines");
-    Base::template space<0>()
-        .reduce_continuity(1, 1)
-        .reduce_continuity(1, 2)
-        .reduce_continuity(1, 3);
-    Base::template space<1>()
-        .reduce_continuity(1, 0)
-        .reduce_continuity(1, 2)
-        .reduce_continuity(1, 3);
-    Base::template space<2>()
-        .reduce_continuity(1, 0)
-        .reduce_continuity(1, 1)
-        .reduce_continuity(1, 3);
-    Base::template space<3>()
-        .reduce_continuity(1, 0)
-        .reduce_continuity(1, 1)
-        .reduce_continuity(1, 2);
+    Base::template reduce_continuity<0>(1);
+    Base::template reduce_continuity<0>(2);
+    Base::template reduce_continuity<0>(3);
+    Base::template reduce_continuity<1>(0);
+    Base::template reduce_continuity<1>(2);
+    Base::template reduce_continuity<1>(3);
+    Base::template reduce_continuity<2>(0);
+    Base::template reduce_continuity<2>(1);
+    Base::template reduce_continuity<2>(3);
+    Base::template reduce_continuity<3>(0);
+    Base::template reduce_continuity<3>(1);
+    Base::template reduce_continuity<3>(2);
   }
   /// @}
 
