@@ -92,7 +92,7 @@ public:
 
     os << "outputs [" << Base::noutputs() << "]= (";
     std::apply([&os](const auto &...elems) { ((os << elems << "\n"), ...); },
-               Base::inputs());
+               Base::outputs());
     os << ")";
 
     os << "collPts [" << Base::ncollPts() << "]= (";
