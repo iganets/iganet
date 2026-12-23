@@ -233,6 +233,7 @@ class UniformBSplineCore
   template <typename BSplineCore>
     requires SplineCoreType<BSplineCore>
   friend class BSplineCommon;
+  template <typename> friend class BoundaryCommon;
 
 protected:
   /// @brief Dimension of the parametric space.

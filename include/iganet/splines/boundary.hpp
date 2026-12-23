@@ -1239,6 +1239,33 @@ public:
   /// @brief Constructors from the base class.
   using BoundaryCore::BoundaryCore;
 
+  /// @brief Restrict an existing spline to every face of its grid.
+  explicit BoundaryCommon(const typename BoundaryCore::spline_type &spline)
+      : BoundaryCore(spline.options()) {
+    from_spline(spline);
+  }
+
+  /// @brief Rebuild the tangential grids as well as their coefficients.
+  BoundaryCommon &from_spline(const typename BoundaryCore::spline_type &spline) {
+    auto restrict_grid = [&]<std::size_t F>() {
+      auto &face = std::get<F>(this->sides());
+      constexpr auto dim = BoundaryCore::spline_type::parDim() - 1;
+      for (short_t j = 0; j < dim; ++j) {
+        constexpr short_t normal = F / 2;
+        const short_t axis = j < normal ? j : j + 1;
+        face.knots_[j] = spline.knots(axis).clone();
+        face.nknots_[j] = spline.nknots(axis);
+        face.ncoeffs_[j] = spline.ncoeffs(axis);
+        face.ncoeffs_reverse_[dim - 1 - j] = spline.ncoeffs(axis);
+      }
+    };
+    [&]<std::size_t... F>(std::index_sequence<F...>) {
+      (restrict_grid.template operator()<F>(), ...);
+    }(std::make_index_sequence<BoundaryCore::nsides()>{});
+    this->from_full_tensor(spline.as_tensor());
+    return *this;
+  }
+
   /// @brief Returns a clone of the boundary object.
   /// @return Result of the operation.
   BoundaryCommon clone() const { return BoundaryCommon(*this, true); }

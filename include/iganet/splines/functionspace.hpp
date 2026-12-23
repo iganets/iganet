@@ -41,20 +41,13 @@ enum class functionspace : short_t {
 
 namespace detail {
 
-// Construct traces on the same grid as an existing spline.
-template <class Boundary, class Spline>
-Boundary make_space_boundary(const Spline &spline) {
-  if constexpr (Spline::is_nonuniform()) {
-    using T = typename Spline::value_type;
-    std::array<std::vector<T>, Spline::parDim()> grid;
-    for (short_t d = 0; d < Spline::parDim(); ++d) {
-      auto knots = spline.knots(d).cpu().contiguous();
-      auto data = knots.template data_ptr<T>();
-      grid[d].assign(data, data + knots.numel());
-    }
-    return Boundary(grid, init::none, spline.options());
-  } else
-    return Boundary(spline.ncoeffs(), init::none, spline.options());
+// Coefficient rows precede the optional batch dimension. Check the complete
+// input before assigning any component, since each assignment creates a view.
+inline void check_space_tensor(const torch::Tensor &tensor, int64_t rows) {
+  if (!tensor.defined() || tensor.dim() < 1 || tensor.dim() > 2 ||
+      tensor.size(0) != rows || (tensor.dim() == 2 && tensor.size(1) == 0))
+    throw std::invalid_argument("Expected " + std::to_string(rows) +
+                                " coefficient rows and an optional nonempty batch");
 }
 
 // @brief Concept to identify template parameters that have a templated
@@ -217,11 +210,9 @@ public:
       : spline_(spline),
         boundary_(std::apply(
             [](const Splines &...s) {
-              return boundary_type(detail::make_space_boundary<Boundaries>(s)...);
+              return boundary_type(Boundaries(s)...);
             },
-            spline_)) {
-    boundary_from_full_tensor(this->as_tensor());
-  }
+            spline_)) {}
 
   /// @brief Provides the `FunctionSpace` operation.
   /// @param spline Value of `spline`.
@@ -444,6 +435,7 @@ public:
   /// @return Result of the operation.
   virtual inline FunctionSpace &
   spaces_from_tensor(const torch::Tensor &tensor) {
+    check_space_tensor(tensor, spaces_as_tensor_size());
     return spaces_from_tensor_(
         std::make_index_sequence<FunctionSpace::nspaces()>{}, tensor);
   }
@@ -471,6 +463,7 @@ public:
   /// @return Result of the operation.
   virtual inline FunctionSpace &
   boundary_from_tensor(const torch::Tensor &tensor) {
+    check_space_tensor(tensor, boundary_as_tensor_size());
     return boundary_from_tensor_(
         std::make_index_sequence<FunctionSpace::nboundaries()>{}, tensor);
   }
@@ -497,6 +490,7 @@ public:
   /// @return Result of the operation.
   virtual inline FunctionSpace &
   boundary_from_full_tensor(const torch::Tensor &tensor) {
+    check_space_tensor(tensor, spaces_as_tensor_size());
     return boundary_from_full_tensor_(
         std::make_index_sequence<FunctionSpace::nboundaries()>{}, tensor);
   }
@@ -505,6 +499,7 @@ public:
   /// @param tensor Tensor to process.
   /// @return Result of the operation.
   virtual inline FunctionSpace &from_tensor(const torch::Tensor &tensor) {
+    check_space_tensor(tensor, spaces_as_tensor_size());
     spaces_from_tensor_(std::make_index_sequence<FunctionSpace::nspaces()>{},
                         tensor);
     boundary_from_full_tensor_(
@@ -557,8 +552,12 @@ private:
                                   const std::string &label = "") {
 
     (std::get<Is>(spline_).from_xml(root, id, label, Is), ...);
-    if (root.child("Boundary"))
+    if (root.child("Boundary")) {
       (std::get<Is>(boundary_).from_xml(root, id, label, Is), ...);
+    } else {
+      // Legacy XML contains only the interior grids and coefficients.
+      (std::get<Is>(boundary_).from_spline(std::get<Is>(spline_)), ...);
+    }
     return *this;
   }
 
@@ -2853,18 +2852,12 @@ public:
   /// @brief Provides the `FunctionSpace` operation.
   /// @param spline Value of `spline`.
   explicit FunctionSpace(const Spline &spline)
-      : spline_(spline),
-        boundary_(detail::make_space_boundary<Boundary>(spline)) {
-    boundary_.from_full_tensor(spline_.as_tensor());
-  }
+      : spline_(spline), boundary_(spline_) {}
 
   /// @brief Provides the `FunctionSpace` operation.
   /// @param spline Value of `spline`.
   explicit FunctionSpace(Spline &&spline)
-      : spline_(spline),
-        boundary_(detail::make_space_boundary<Boundary>(spline)) {
-    boundary_.from_full_tensor(spline_.as_tensor());
-  }
+      : spline_(spline), boundary_(spline_) {}
 
   FunctionSpace(Spline spline, Boundary boundary)
       : spline_(std::move(spline)), boundary_(std::move(boundary)) {}
@@ -3005,7 +2998,8 @@ public:
   /// @param coeffs Value of `coeffs`.
   /// @return Result of the operation.
   virtual inline FunctionSpace &
-  spaces_from_tensor(const torch::Tensor &coeffs) noexcept {
+  spaces_from_tensor(const torch::Tensor &coeffs) {
+    check_space_tensor(coeffs, spaces_as_tensor_size());
     spline_.from_tensor(coeffs);
     return *this;
   }
@@ -3015,7 +3009,8 @@ public:
   /// @param coeffs Value of `coeffs`.
   /// @return Result of the operation.
   virtual inline FunctionSpace &
-  boundary_from_tensor(const torch::Tensor &coeffs) noexcept {
+  boundary_from_tensor(const torch::Tensor &coeffs) {
+    check_space_tensor(coeffs, boundary_as_tensor_size());
     boundary_.from_tensor(coeffs);
     return *this;
   }
@@ -3024,7 +3019,8 @@ public:
   /// @param coeffs Value of `coeffs`.
   /// @return Result of the operation.
   virtual inline FunctionSpace &
-  boundary_from_full_tensor(const torch::Tensor &coeffs) noexcept {
+  boundary_from_full_tensor(const torch::Tensor &coeffs) {
+    check_space_tensor(coeffs, spaces_as_tensor_size());
     boundary_.from_full_tensor(coeffs);
     return *this;
   }
@@ -3032,7 +3028,8 @@ public:
   /// @brief Sets the function space object from a single-tensor representation.
   /// @param coeffs Value of `coeffs`.
   /// @return Result of the operation.
-  inline FunctionSpace &from_tensor(const torch::Tensor &coeffs) noexcept {
+  inline FunctionSpace &from_tensor(const torch::Tensor &coeffs) {
+    check_space_tensor(coeffs, spaces_as_tensor_size());
     spline_.from_tensor(coeffs);
     boundary_.from_full_tensor(coeffs);
     return *this;
@@ -3080,8 +3077,11 @@ public:
   inline FunctionSpace &from_xml(const pugi::xml_node &root, int id = 0,
                                  const std::string &label = "") {
     spline_.from_xml(root, id, label);
-    if (root.child("Boundary"))
+    if (root.child("Boundary")) {
       boundary_.from_xml(root, id, label);
+    } else {
+      boundary_.from_spline(spline_);
+    }
     return *this;
   }
 
