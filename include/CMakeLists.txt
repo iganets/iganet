@@ -32,6 +32,12 @@ endif()
 ########################################################################
 # Config file
 ########################################################################
+# Some standard libraries provide float and double overloads without
+# defining __cpp_lib_to_chars. Recheck when the deployment target changes.
+try_compile(IGANET_HAVE_FLOATING_CHARCONV
+  "${CMAKE_CURRENT_BINARY_DIR}/check_charconv"
+  "${PROJECT_SOURCE_DIR}/cmake/check_charconv.cpp")
+
 configure_file(${CMAKE_CURRENT_SOURCE_DIR}/iganet/core/config.hpp.in
   "${CMAKE_CURRENT_BINARY_DIR}/iganet/core/config.hpp" @ONLY)
 

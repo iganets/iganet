@@ -28,18 +28,33 @@
 #include <type_traits>
 #include <version>
 
-// The floating-point overloads of std::to_chars and std::from_chars are
-// available from libstdc++ 11, libc++ 20 (std::to_chars from libc++ 14), and
-// MSVC 19.24. Toolchains that do not define __cpp_lib_to_chars use a stream
-// that is imbued with the classic locale; define
-// IGANET_UTILS_STREAM_NUMBERS to select that path on any toolchain.
-#if defined(__cpp_lib_to_chars) && !defined(IGANET_UTILS_STREAM_NUMBERS)
+// Prefer the build's compile and link check. Keep this header usable on
+// its own when the generated configuration is unavailable.
+#if __has_include(<iganet/core/config.hpp>)
+#include <iganet/core/config.hpp>
+#elif defined(__cpp_lib_to_chars)
+#define IGANET_HAVE_FLOATING_CHARCONV 1
+#endif
+
+// Define IGANET_UTILS_STREAM_NUMBERS to force classic-locale streams.
+#if defined(IGANET_HAVE_FLOATING_CHARCONV) &&                                  \
+    !defined(IGANET_UTILS_STREAM_NUMBERS)
 #define IGANET_UTILS_FLOATING_CHARCONV 1
 #endif
 
 namespace iganet::utils {
 
 namespace detail {
+
+// The probe covers float and double. Some libraries lack long double.
+template <typename T>
+inline constexpr bool use_stream_numbers =
+#ifdef IGANET_UTILS_FLOATING_CHARCONV
+    std::is_same_v<T, long double> &&
+    !requires(char *p, T &v) { std::from_chars(p, p, v); };
+#else
+    std::is_floating_point_v<T>;
+#endif
 
 /// @brief Returns true if `c` is an ASCII whitespace character that separates
 /// values (space, tab, newline, carriage return).
@@ -64,8 +79,7 @@ inline const char *parse_token(const char *first, const char *last,
   if (*first == '+' && first + 1 != last && first[1] != '-' && first[1] != '+')
     ++first;
 
-#ifndef IGANET_UTILS_FLOATING_CHARCONV
-  if constexpr (std::is_floating_point_v<T>) {
+  if constexpr (detail::use_stream_numbers<T>) {
     // Streams do not read "inf" and "nan", which std::from_chars accepts.
     const bool negative = *first == '-';
     std::string token(first + negative, last);
@@ -88,9 +102,7 @@ inline const char *parse_token(const char *first, const char *last,
     return (!is.fail() && is.get() == std::char_traits<char>::eof())
                ? nullptr
                : "not a number";
-  } else
-#endif
-  {
+  } else {
     auto [ptr, ec] = std::from_chars(first, last, value);
     if (ec == std::errc::result_out_of_range)
       return "out of range";
@@ -116,16 +128,13 @@ template <typename T> inline void append_number(std::string &out, T value) {
                     !std::is_same_v<std::remove_cv_t<T>, bool>,
                 "append_number requires an arithmetic type other than bool");
 
-#ifndef IGANET_UTILS_FLOATING_CHARCONV
-  if constexpr (std::is_floating_point_v<T>) {
+  if constexpr (detail::use_stream_numbers<T>) {
     std::ostringstream os;
     os.imbue(std::locale::classic());
     os.precision(std::numeric_limits<T>::max_digits10);
     os << value;
     out += os.str();
-  } else
-#endif
-  {
+  } else {
     char buffer[64];
     auto [ptr, ec] = std::to_chars(buffer, buffer + sizeof(buffer), value);
     if (ec != std::errc{})

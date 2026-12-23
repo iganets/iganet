@@ -3,6 +3,10 @@ iganet_conf.set('iganet_VERSION', meson.project_version())
 iganet_conf.set('iganet_VERSION_MAJOR', iganet_version_parts[0])
 iganet_conf.set('iganet_VERSION_MINOR', iganet_version_parts[1])
 iganet_conf.set('iganet_VERSION_PATCH', iganet_version_parts[2])
+iganet_conf.set10('IGANET_HAVE_FLOATING_CHARCONV', cpp.links(
+  fs.read('../../../cmake/check_charconv.cpp'),
+  name: 'floating-point std::to_chars and std::from_chars',
+))
 iganet_conf.set10('IGANET_WITH_GISMO', get_option('with_gismo'))
 iganet_conf.set10('IGANET_WITH_MATPLOT', get_option('with_matplot'))
 iganet_conf.set10('IGANET_WITH_OPENMP', get_option('with_openmp'))

@@ -23,6 +23,9 @@
 /// @brief Patch component of the IgANet version.
 #define IGANET_PATCH      @iganet_VERSION_PATCH@
 
+/// @brief The standard library provides charconv for float and double.
+#cmakedefine IGANET_HAVE_FLOATING_CHARCONV
+
 /// @brief Compile with G+Smo enabled.
 #cmakedefine IGANET_WITH_GISMO
 
