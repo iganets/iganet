@@ -1241,7 +1241,7 @@ public:
 
   /// @brief Returns a clone of the boundary object.
   /// @return Result of the operation.
-  BoundaryCommon clone() const { return BoundaryCommon(*this); }
+  BoundaryCommon clone() const { return BoundaryCommon(*this, true); }
 
 private:
   /// @brief Returns all coefficients of all spline objects as a
@@ -1294,14 +1294,13 @@ private:
   inline auto &from_tensor_(std::index_sequence<Is...>,
                             const torch::Tensor &tensor) {
 
-    std::size_t start(0);
-    auto end = [&start](std::size_t inc) { return start += inc; };
-
-    (std::get<Is>(BoundaryCore::bdr_)
-         .from_tensor(tensor.index({torch::indexing::Slice(
-             start, end(std::get<Is>(BoundaryCore::bdr_).ncumcoeffs() *
-                        std::get<Is>(BoundaryCore::bdr_).geoDim()))})),
-     ...);
+    int64_t offset = 0;
+    auto assign = [&](auto &side) {
+      const auto count = side.as_tensor_size();
+      side.from_tensor(tensor.narrow(0, offset, count));
+      offset += count;
+    };
+    (assign(std::get<Is>(BoundaryCore::bdr_)), ...);
 
     return *this;
   }

@@ -266,20 +266,24 @@ public:
 
   /// @brief Returns a clone of the function space.
   /// @return Result of the operation.
-  inline FunctionSpace clone() const noexcept { return FunctionSpace(*this); }
+  inline FunctionSpace clone() const {
+    return [&]<std::size_t... I>(std::index_sequence<I...>) {
+      return clone<I...>();
+    }(std::index_sequence_for<Splines...>{});
+  }
 
   /// @brief Returns a clone of a subset of the function space.
   /// @tparam index Template parameter `index`.
   /// @return Result of the operation.
-  template <std::size_t... index> inline auto clone() const noexcept {
+  template <std::size_t... index> inline auto clone() const {
 
     static_assert(((index < nspaces()) && ... && true));
 
     return FunctionSpace<
         std::tuple<std::tuple_element_t<index, spline_type>...>,
         std::tuple<std::tuple_element_t<index, boundary_type>...>>(
-        std::make_tuple(std::get<index>(spline_)...),
-        std::make_tuple(std::get<index>(boundary_)...));
+        std::make_tuple(std::get<index>(spline_).clone()...),
+        std::make_tuple(std::get<index>(boundary_).clone()...));
   }
 
 private:
@@ -384,24 +388,13 @@ private:
   inline FunctionSpace &spaces_from_tensor_(std::index_sequence<Is...>,
                                             const torch::Tensor &tensor) {
 
-    // Compute the partial sums of all function spaces
-    std::array<int64_t, sizeof...(Is)> partialSums{0};
-    auto partial_sums = [&partialSums,
-                         this]<std::size_t... Js>(std::index_sequence<Js...>) {
-      ((std::get<Js + 1>(partialSums) =
-            std::get<Js>(partialSums) + std::get<Js>(spline_).as_tensor_size()),
-       ...);
+    int64_t offset = 0;
+    auto assign = [&](auto &space) {
+      const auto count = space.as_tensor_size();
+      space.from_tensor(tensor.narrow(0, offset, count));
+      offset += count;
     };
-    partial_sums(std::make_index_sequence<FunctionSpace::nspaces() - 1>{});
-
-    // Call from_tensor for all function spaces
-    ((std::get<Is>(spline_).from_tensor(tensor.index(
-         {torch::indexing::Slice(partialSums[Is],
-                                 partialSums[Is] +
-                                     std::get<Is>(spline_).as_tensor_size()),
-          "..."}))),
-     ...);
-
+    (assign(std::get<Is>(spline_)), ...);
     return *this;
   }
 
@@ -421,9 +414,13 @@ private:
   template <std::size_t... Is>
   inline FunctionSpace &boundary_from_tensor_(std::index_sequence<Is...>,
                                               const torch::Tensor &tensor) {
-    (std::get<Is>(boundary_).from_tensor(std::get<Is>(spline_).as_tensor()),
-     ...);
-
+    int64_t offset = 0;
+    auto assign = [&](auto &boundary) {
+      const auto count = boundary.as_tensor_size();
+      boundary.from_tensor(tensor.narrow(0, offset, count));
+      offset += count;
+    };
+    (assign(std::get<Is>(boundary_)), ...);
     return *this;
   }
 
@@ -444,10 +441,13 @@ private:
   inline FunctionSpace &
   boundary_from_full_tensor_(std::index_sequence<Is...>,
                              const torch::Tensor &tensor) {
-    (std::get<Is>(boundary_).from_full_tensor(
-         std::get<Is>(spline_).as_tensor()),
-     ...);
-
+    int64_t offset = 0;
+    auto assign = [&](const auto &space, auto &boundary) {
+      const auto count = space.as_tensor_size();
+      boundary.from_full_tensor(tensor.narrow(0, offset, count));
+      offset += count;
+    };
+    (assign(std::get<Is>(spline_), std::get<Is>(boundary_)), ...);
     return *this;
   }
 
@@ -2900,19 +2900,19 @@ public:
   /// @brief Returns a subset of the tuple of function spaces.
   /// @tparam index Template parameter `index`.
   /// @return Result of the operation.
-  template <std::size_t... index> inline constexpr auto clone() const noexcept {
+  template <std::size_t... index> inline auto clone() const {
 
     static_assert(((index < nspaces()) && ... && true));
 
     if constexpr (sizeof...(index) == 1)
-      return FunctionSpace(*this);
+      return clone();
     else
       return FunctionSpace<
           std::tuple<std::tuple_element_t<index, std::tuple<spline_type>>...>,
           std::tuple<
               std::tuple_element_t<index, std::tuple<boundary_type>>...>>(
-          std::get<index>(std::make_tuple(spline_))...,
-          std::get<index>(std::make_tuple(boundary_))...);
+          std::make_tuple((static_cast<void>(index), spline_.clone())...),
+          std::make_tuple((static_cast<void>(index), boundary_.clone())...));
   }
 
   /// @brief Returns a single-tensor representation of the space.
@@ -3085,6 +3085,7 @@ public:
           const std::array<typename Spline::value_type, Spline::parDim()> &)>
           mapping) {
     spline_.transform(mapping);
+    boundary_.from_full_tensor(spline_.as_tensor());
     return *this;
   }
 
