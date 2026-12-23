@@ -1211,7 +1211,7 @@ public:
         // not memory-optimized
 
         auto basfunc =
-            eval_basfunc_tr<deriv, memory_optimized>(xi, knot_indices);
+            eval_basfunc_tr<deriv, memory_optimized>(xi, knot_indices).transpose(0, 1);
 
         if (coeffs(0).dim() > 1) {
           // coeffs has extra dimension
@@ -1558,8 +1558,7 @@ public:
                                          static_cast<short_t>(deriv) /
                                              utils::integer_pow<10, Is>::value %
                                              10>(xi[Is].flatten(),
-                                                 knot_indices[Is].flatten())
-                  .transpose(0, 1))...};
+                                                 knot_indices[Is].flatten()))...};
         };
 
         return basfunc_(std::make_index_sequence<parDim_>{});
@@ -3501,6 +3500,54 @@ public:
       return torch::zeros_like(Base::coeffs_[0]).to(torch::kInt64);
     else
       return find_knot_indices(utils::TensorArray1({xi}));
+  }
+
+  // Resolve knot spans here so inherited evaluation uses the nonuniform grid.
+  using Base::eval_tr;
+  template <deriv deriv = deriv::func, bool memory_optimized = false>
+  inline auto eval_tr(const torch::Tensor &xi) const {
+    if constexpr (Base::parDim_ == 1)
+      return eval_tr<deriv, memory_optimized>(utils::TensorArray1{xi});
+    else if constexpr (Base::parDim_ == 0)
+      return Base::template eval_tr<deriv, memory_optimized>(xi);
+    else
+      throw std::runtime_error("Invalid parametric dimension");
+  }
+  template <deriv deriv = deriv::func, bool memory_optimized = false>
+  inline auto eval_tr(const utils::TensorArray<Base::parDim_> &xi) const {
+    return Base::template eval_tr<deriv, memory_optimized>(
+        xi, find_knot_indices(xi));
+  }
+  using Base::eval_basfunc;
+  template <deriv deriv = deriv::func, bool memory_optimized = false>
+  inline auto eval_basfunc(const torch::Tensor &xi) const {
+    if constexpr (Base::parDim_ == 1)
+      return eval_basfunc<deriv, memory_optimized>(utils::TensorArray1{xi});
+    else if constexpr (Base::parDim_ == 0)
+      return Base::template eval_basfunc<deriv, memory_optimized>(xi);
+    else
+      throw std::runtime_error("Invalid parametric dimension");
+  }
+  template <deriv deriv = deriv::func, bool memory_optimized = false>
+  inline auto eval_basfunc(const utils::TensorArray<Base::parDim_> &xi) const {
+    return Base::template eval_basfunc<deriv, memory_optimized>(
+        xi, find_knot_indices(xi));
+  }
+  using Base::eval_basfunc_tr;
+  template <deriv deriv = deriv::func, bool memory_optimized = false>
+  inline auto eval_basfunc_tr(const torch::Tensor &xi) const {
+    if constexpr (Base::parDim_ == 1)
+      return eval_basfunc_tr<deriv, memory_optimized>(utils::TensorArray1{xi});
+    else if constexpr (Base::parDim_ == 0)
+      return Base::template eval_basfunc_tr<deriv, memory_optimized>(xi);
+    else
+      throw std::runtime_error("Invalid parametric dimension");
+  }
+  template <deriv deriv = deriv::func, bool memory_optimized = false>
+  inline auto
+  eval_basfunc_tr(const utils::TensorArray<Base::parDim_> &xi) const {
+    return Base::template eval_basfunc_tr<deriv, memory_optimized>(
+        xi, find_knot_indices(xi));
   }
 
   /// @brief Provides the `find_knot_indices` operation.
