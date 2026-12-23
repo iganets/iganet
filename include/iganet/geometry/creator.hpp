@@ -16,6 +16,8 @@
 
 #include <cstdlib>
 #include <ctime>
+#include <cmath>
+#include <stdexcept>
 
 #include <iganet/splines/bspline.hpp>
 #include <iganet/utils/fqn.hpp>
@@ -26,6 +28,13 @@ namespace iganet {
 /// @tparam T Scalar type used for geometry coordinates and bounds.
 template <typename T>
 class CreatorCore : protected iganet::utils::FullQualifiedName {
+protected:
+  static void checkBounds(std::initializer_list<T> bounds) {
+    for (auto value : bounds)
+      if (!std::isfinite(value))
+        throw std::invalid_argument("Geometry bounds must be finite");
+  }
+
 public:
   /// @brief Returns a string representation of the CreatorCore object.
   /// @param os Stream that receives the representation.
@@ -67,6 +76,7 @@ public:
   IntervalCreator(const T &x0min, const T &x0max, const T &x1min,
                   const T &x1max)
       : x0min_(x0min), x0max_(x0max), x1min_(x1min), x1max_(x1max) {
+    CreatorCore<T>::checkBounds({x0min, x0max, x1min, x1max});
     std::srand(std::time(0));
   }
 
@@ -140,6 +150,8 @@ public:
                    const T &y1min, const T &y1max)
       : x0min_(x0min), x0max_(x0max), x1min_(x1min), x1max_(x1max),
         y0min_(y0min), y0max_(y0max), y1min_(y1min), y1max_(y1max) {
+    CreatorCore<T>::checkBounds(
+        {x0min, x0max, x1min, x1max, y0min, y0max, y1min, y1max});
     std::srand(std::time(0));
   }
 
@@ -227,6 +239,8 @@ public:
       : x0min_(x0min), x0max_(x0max), x1min_(x1min), x1max_(x1max),
         y0min_(y0min), y0max_(y0max), y1min_(y1min), y1max_(y1max),
         z0min_(z0min), z0max_(z0max), z1min_(z1min), z1max_(z1max) {
+    CreatorCore<T>::checkBounds({x0min, x0max, x1min, x1max, y0min, y0max,
+                                 y1min, y1max, z0min, z0max, z1min, z1max});
     std::srand(std::time(0));
   }
 
