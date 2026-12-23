@@ -1820,31 +1820,45 @@ public:
   /// @return Result of the operation.
   inline UniformBSplineCore &from_json(const nlohmann::json &json) override {
 
-    if (json["geoDim"].get<short_t>() != geoDim_)
-      throw std::runtime_error(
-          "JSON object provides incompatible geometric dimensions");
-
-    if (json["parDim"].get<short_t>() != parDim_)
-      throw std::runtime_error(
-          "JSON object provides incompatible parametric dimensions");
-
-    if (json["degrees"].get<std::array<short_t, parDim_>>() != degrees_)
+    if (json.at("geoDim") != geoDim_ || json.at("parDim") != parDim_)
+      throw std::runtime_error("JSON object provides incompatible dimensions");
+    if (json.at("degrees") != nlohmann::json(degrees_))
       throw std::runtime_error("JSON object provides incompatible degrees");
 
-    nknots_ = json["nknots"].get<std::array<int64_t, parDim_>>();
-    ncoeffs_ = json["ncoeffs"].get<std::array<int64_t, parDim_>>();
+    // Validate the entire record before replacing the current control grid.
+    for (auto key : {"nknots", "ncoeffs", "knots"})
+      if (!json.at(key).is_array() || json.at(key).size() != parDim_)
+        throw std::runtime_error("Invalid spline grid rank");
+    if (!json.at("coeffs").is_array() || json.at("coeffs").size() != geoDim_)
+      throw std::runtime_error("Invalid spline coefficient rank");
 
-    // Reverse ncoeffs
-    ncoeffs_reverse_ = ncoeffs_;
-    std::reverse(ncoeffs_reverse_.begin(), ncoeffs_reverse_.end());
+    auto nk = json.at("nknots").get<std::array<int64_t, parDim_>>();
+    auto nc = json.at("ncoeffs").get<std::array<int64_t, parDim_>>();
+    auto kv = json.at("knots").get<std::array<std::vector<real_t>, parDim_>>();
+    auto c = json.at("coeffs").get<std::array<std::vector<real_t>, geoDim_>>();
+    int64_t count = 1;
+    for (short_t i = 0; i < parDim_; ++i) {
+      if (!json.at("nknots")[i].is_number_integer() ||
+          !json.at("ncoeffs")[i].is_number_integer() ||
+          nk[i] != static_cast<int64_t>(kv[i].size()) ||
+          nc[i] <= degrees_[i] || nc[i] != nk[i] - degrees_[i] - 1 ||
+          count > std::numeric_limits<int64_t>::max() / nc[i] ||
+          !std::is_sorted(kv[i].begin(), kv[i].end()) ||
+          !std::all_of(kv[i].begin(), kv[i].end(),
+                       [](real_t knot) { return std::isfinite(knot); }) ||
+          kv[i][degrees_[i]] >= kv[i][nc[i]])
+        throw std::runtime_error("Invalid JSON spline grid");
+      count *= nc[i];
+    }
+    for (const auto &component : c)
+      if (component.size() != static_cast<std::size_t>(count))
+        throw std::runtime_error("Invalid JSON spline coefficient count");
 
-    auto kv = json["knots"].get<std::array<std::vector<real_t>, parDim_>>();
-
+    nknots_ = nk;
+    ncoeffs_ = nc;
+    std::reverse_copy(nc.begin(), nc.end(), ncoeffs_reverse_.begin());
     for (short_t i = 0; i < parDim_; ++i)
       knots_[i] = utils::to_tensor(kv[i], options_);
-
-    auto c = json["coeffs"].get<std::array<std::vector<real_t>, geoDim_>>();
-
     for (short_t i = 0; i < geoDim_; ++i)
       coeffs_[i] = utils::to_tensor(c[i], options_);
 
