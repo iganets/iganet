@@ -41,6 +41,22 @@ enum class functionspace : short_t {
 
 namespace detail {
 
+// Construct traces on the same grid as an existing spline.
+template <class Boundary, class Spline>
+Boundary make_space_boundary(const Spline &spline) {
+  if constexpr (Spline::is_nonuniform()) {
+    using T = typename Spline::value_type;
+    std::array<std::vector<T>, Spline::parDim()> grid;
+    for (short_t d = 0; d < Spline::parDim(); ++d) {
+      auto knots = spline.knots(d).cpu().contiguous();
+      auto data = knots.template data_ptr<T>();
+      grid[d].assign(data, data + knots.numel());
+    }
+    return Boundary(grid, init::none, spline.options());
+  } else
+    return Boundary(spline.ncoeffs(), init::none, spline.options());
+}
+
 // @brief Concept to identify template parameters that have a templated
 // find_knot_indices function    
 template <typename T>
@@ -198,15 +214,19 @@ public:
   /// @brief Provides the `FunctionSpace` operation.
   /// @param spline Value of `spline`.
   explicit FunctionSpace(const std::tuple<Splines...> &spline)
-      : spline_(spline) {
+      : spline_(spline),
+        boundary_(std::apply(
+            [](const Splines &...s) {
+              return boundary_type(detail::make_space_boundary<Boundaries>(s)...);
+            },
+            spline_)) {
     boundary_from_full_tensor(this->as_tensor());
   }
 
   /// @brief Provides the `FunctionSpace` operation.
   /// @param spline Value of `spline`.
-  explicit FunctionSpace(std::tuple<Splines...> &&spline) : spline_(spline) {
-    boundary_from_full_tensor(this->as_tensor());
-  }
+  explicit FunctionSpace(std::tuple<Splines...> &&spline)
+      : FunctionSpace(static_cast<const spline_type &>(spline)) {}
 
   /// @brief Provides the `FunctionSpace` operation.
   /// @param spline Value of `spline`.
@@ -2834,7 +2854,7 @@ public:
   /// @param spline Value of `spline`.
   explicit FunctionSpace(const Spline &spline)
       : spline_(spline),
-        boundary_(spline.ncoeffs(), init::none, spline.options()) {
+        boundary_(detail::make_space_boundary<Boundary>(spline)) {
     boundary_.from_full_tensor(spline_.as_tensor());
   }
 
@@ -2842,7 +2862,7 @@ public:
   /// @param spline Value of `spline`.
   explicit FunctionSpace(Spline &&spline)
       : spline_(spline),
-        boundary_(spline.ncoeffs(), init::none, spline.options()) {
+        boundary_(detail::make_space_boundary<Boundary>(spline)) {
     boundary_.from_full_tensor(spline_.as_tensor());
   }
 
