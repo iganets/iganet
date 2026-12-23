@@ -2114,7 +2114,7 @@ public:                                                                        \
   /// @return Result of the operation.
   BoundaryCommon &set_requires_grad(bool requires_grad) {
     std::apply(
-        [requires_grad](const auto &...bspline) {
+        [requires_grad](auto &...bspline) {
           (bspline.set_requires_grad(requires_grad), ...);
         },
         BoundaryCore::bdr_);

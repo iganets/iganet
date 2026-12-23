@@ -4875,9 +4875,12 @@ public:
           G.template jac<memory_optimized>(xi, knot_indices_G, coeff_indices_G)
               .det()));
 
-      return det * (curl<memory_optimized>(xi, knot_indices, coeff_indices) *
-                    G.template jac<memory_optimized>(xi, knot_indices_G,
-                                                     coeff_indices_G));
+      auto value = curl<memory_optimized>(xi, knot_indices, coeff_indices);
+      if constexpr (BSplineCore::parDim_ == 2)
+        return det * value;
+      else
+        return det * (value * G.template jac<memory_optimized>(
+                                  xi, knot_indices_G, coeff_indices_G));
     }
   }
 
