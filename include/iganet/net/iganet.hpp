@@ -803,7 +803,7 @@ public:
   inline void optimizerOptionsReset(const optimizer_options_type &options,
                                     std::size_t param_group) {
     if (param_group < opt_->param_groups().size())
-      static_cast<optimizer_options_type &>(opt_->param_group().options()) =
+      static_cast<optimizer_options_type &>(opt_->param_groups()[param_group].options()) =
           options;
     else
       throw std::runtime_error("Index exceeds number of parameter groups");
@@ -815,7 +815,7 @@ public:
   inline void optimizerOptionsReset(optimizer_options_type &&options,
                                     std::size_t param_group) {
     if (param_group < opt_->param_groups().size())
-      static_cast<optimizer_options_type &>(opt_->param_group().options()) =
+      static_cast<optimizer_options_type &>(opt_->param_groups()[param_group].options()) =
           options;
     else
       throw std::runtime_error("Index exceeds number of parameter groups");
@@ -1149,7 +1149,7 @@ public:
 
     os << "outputs [" << Base::noutputs() << "]= (";
     std::apply([&os](const auto &...elems) { ((os << elems << "\n"), ...); },
-               Base::inputs());
+               Base::outputs());
     os << ")";
 
     os << "collPts [" << Base::ncollPts() << "]= (";
