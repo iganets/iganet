@@ -1019,8 +1019,8 @@ public:
 private:
   /// @brief Scales the function space object by a scalar.
   template <std::size_t... Is>
-  inline auto scale_(std::index_sequence<Is...>, value_type s, int dim = -1) {
-    (std::get<Is>(spline_).scale(s, dim), ...);
+  inline auto &scale_(std::index_sequence<Is...>, value_type s, int dim = -1) {
+    (std::get<Is>(spline_).scale_(s, dim), ...);
     boundary_from_full_tensor(this->as_tensor());
     return *this;
   }
@@ -1030,15 +1030,15 @@ public:
   /// @param s Value of `s`.
   /// @param dim Value of `dim`.
   /// @return Result of the operation.
-  inline auto scale(value_type s, int dim = -1) {
+  inline auto &scale(value_type s, int dim = -1) {
     return scale_(std::make_index_sequence<FunctionSpace::nspaces()>{}, s, dim);
   }
 
 private:
   /// @brief Scales the function space object by a vector.
   template <std::size_t N, std::size_t... Is>
-  inline auto scale_(std::index_sequence<Is...>, std::array<value_type, N> v) {
-    (std::get<Is>(spline_).scale(v), ...);
+  inline auto &scale_(std::index_sequence<Is...>, std::array<value_type, N> v) {
+    (std::get<Is>(spline_).scale_(v), ...);
     (std::get<Is>(boundary_).from_full_tensor(
          std::get<Is>(spline_).as_tensor()),
      ...);
@@ -1050,16 +1050,16 @@ public:
   /// @tparam N Template parameter `N`.
   /// @param v Value of `v`.
   /// @return Result of the operation.
-  template <std::size_t N> inline auto scale(std::array<value_type, N> v) {
+  template <std::size_t N> inline auto &scale(std::array<value_type, N> v) {
     return scale_(std::make_index_sequence<FunctionSpace::nspaces()>{}, v);
   }
 
 private:
   /// @brief Translates the function space object by a vector.
   template <std::size_t N, std::size_t... Is>
-  inline auto translate_(std::index_sequence<Is...>,
+  inline auto &translate_(std::index_sequence<Is...>,
                          std::array<value_type, N> v) {
-    (std::get<Is>(spline_).translate(v), ...);
+    (std::get<Is>(spline_).translate_(v), ...);
     (std::get<Is>(boundary_).from_full_tensor(
          std::get<Is>(spline_).as_tensor()),
      ...);
@@ -1071,15 +1071,15 @@ public:
   /// @tparam N Template parameter `N`.
   /// @param v Value of `v`.
   /// @return Result of the operation.
-  template <std::size_t N> inline auto translate(std::array<value_type, N> v) {
+  template <std::size_t N> inline auto &translate(std::array<value_type, N> v) {
     return translate_(std::make_index_sequence<FunctionSpace::nspaces()>{}, v);
   }
 
 private:
   /// @brief Rotates the function space object by an angle in 2d.
   template <std::size_t... Is>
-  inline auto rotate_(std::index_sequence<Is...>, value_type angle) {
-    (std::get<Is>(spline_).rotate(angle), ...);
+  inline auto &rotate_(std::index_sequence<Is...>, value_type angle) {
+    (std::get<Is>(spline_).rotate_(angle), ...);
     (std::get<Is>(boundary_).from_full_tensor(
          std::get<Is>(spline_).as_tensor()),
      ...);
@@ -1090,16 +1090,16 @@ public:
   /// @brief Rotates the function space object by an angle in 2d.
   /// @param angle Value of `angle`.
   /// @return Result of the operation.
-  inline auto rotate(value_type angle) {
+  inline auto &rotate(value_type angle) {
     return rotate_(std::make_index_sequence<FunctionSpace::nspaces()>{}, angle);
   }
 
 private:
   /// @brief Rotates the function space object by three angles in 3d.
   template <std::size_t... Is>
-  inline auto rotate_(std::index_sequence<Is...>,
+  inline auto &rotate_(std::index_sequence<Is...>,
                       std::array<value_type, 3> angle) {
-    (std::get<Is>(spline_).rotate(angle), ...);
+    (std::get<Is>(spline_).rotate_(angle), ...);
     (std::get<Is>(boundary_).from_full_tensor(
          std::get<Is>(spline_).as_tensor()),
      ...);
@@ -1110,7 +1110,7 @@ public:
   /// @brief Rotates the function space object by three angles in 3d.
   /// @param angle Value of `angle`.
   /// @return Result of the operation.
-  inline auto rotate(std::array<value_type, 3> angle) {
+  inline auto &rotate(std::array<value_type, 3> angle) {
     return rotate_(std::make_index_sequence<FunctionSpace::nspaces()>{}, angle);
   }
 
@@ -3336,8 +3336,8 @@ public:
   /// @param s Value of `s`.
   /// @param dim Value of `dim`.
   /// @return Result of the operation.
-  inline auto scale(value_type s, int dim = -1) {
-    spline_.scale(s, dim);
+  inline auto &scale(value_type s, int dim = -1) {
+    spline_.scale_(s, dim);
     boundary_.from_full_tensor(spline_.as_tensor());
     return *this;
   }
@@ -3346,8 +3346,8 @@ public:
   /// @tparam N Template parameter `N`.
   /// @param v Value of `v`.
   /// @return Result of the operation.
-  template <std::size_t N> inline auto scale(std::array<value_type, N> v) {
-    spline_.scale(v);
+  template <std::size_t N> inline auto &scale(std::array<value_type, N> v) {
+    spline_.scale_(v);
     boundary_.from_full_tensor(spline_.as_tensor());
     return *this;
   }
@@ -3356,8 +3356,8 @@ public:
   /// @tparam N Template parameter `N`.
   /// @param v Value of `v`.
   /// @return Result of the operation.
-  template <std::size_t N> inline auto translate(std::array<value_type, N> v) {
-    spline_.translate(v);
+  template <std::size_t N> inline auto &translate(std::array<value_type, N> v) {
+    spline_.translate_(v);
     boundary_.from_full_tensor(spline_.as_tensor());
     return *this;
   }
@@ -3365,8 +3365,8 @@ public:
   /// @brief Rotates the function space object by an angle in 2d.
   /// @param angle Value of `angle`.
   /// @return Result of the operation.
-  inline auto rotate(value_type angle) {
-    spline_.rotate(angle);
+  inline auto &rotate(value_type angle) {
+    spline_.rotate_(angle);
     boundary_.from_full_tensor(spline_.as_tensor());
     return *this;
   }
@@ -3374,8 +3374,8 @@ public:
   /// @brief Rotates the function space object by three angles in 3d.
   /// @param angle Value of `angle`.
   /// @return Result of the operation.
-  inline auto rotate(std::array<value_type, 3> angle) {
-    spline_.rotate(angle);
+  inline auto &rotate(std::array<value_type, 3> angle) {
+    spline_.rotate_(angle);
     boundary_.from_full_tensor(spline_.as_tensor());
     return *this;
   }
